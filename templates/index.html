@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Nature Discovery</title>
+
+    <!-- Leaflet CSS -->
+    <link
+        rel="stylesheet"
+        href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    >
+
+    <!-- Main CSS -->
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/style.css') }}"
+    >
+
+</head>
+
+
+<body>
+
+
+<!-- =====================================================
+     HEADER
+===================================================== -->
+
+<header>
+
+    <div class="container navbar">
+
+        <div class="logo">
+            🌿 Nature Discovery
+        </div>
+
+        <div class="header-badge">
+            Explore • Discover • Travel
+        </div>
+
+    </div>
+
+</header>
+
+
+
+<!-- =====================================================
+     HERO
+===================================================== -->
+
+<section class="hero">
+
+    <div class="container">
+
+        <div class="hero-badge">
+            🌎 Discover Nature Around You
+        </div>
+
+        <h1>
+            Explore the Beauty<br>
+            <span>Around You</span>
+        </h1>
+
+        <p>
+            Find beautiful parks, lakes, waterfalls,
+            viewpoints and forests near your location.
+        </p>
+
+    </div>
+
+</section>
+
+
+
+<!-- =====================================================
+     SEARCH SECTION
+===================================================== -->
+
+<section class="search-section">
+
+    <div class="container">
+
+        <div class="search-box">
+
+            <div class="search-title">
+
+                <div class="title-icon">
+                    📍
+                </div>
+
+                <div>
+
+                    <h2>
+                        Find Nature Places
+                    </h2>
+
+                    <p>
+                        Search a location or use your current location.
+                    </p>
+
+                </div>
+
+            </div>
+
+
+
+            <!-- LOCATION SEARCH -->
+
+            <div class="location-area">
+
+                <label for="locationInput">
+                    Search Location
+                </label>
+
+
+                <div class="location-input-wrapper">
+
+                    <input
+                        type="text"
+                        id="locationInput"
+                        class="location-input"
+                        placeholder="Enter city, area or place..."
+                        autocomplete="off"
+                    >
+
+
+                    <div
+                        id="suggestions"
+                        class="suggestions"
+                        style="display:none;"
+                    ></div>
+
+                </div>
+
+
+                <button
+                    id="searchLocationBtn"
+                    type="button"
+                    class="search-btn"
+                >
+                    🔍 Search Location
+                </button>
+
+
+                <button
+                    id="useLocationBtn"
+                    type="button"
+                    class="location-btn"
+                    onclick="getLocation()"
+                >
+                    📍 Use My Location
+                </button>
+
+            </div>
+
+
+
+            <!-- RADIUS -->
+
+            <div class="radius-section">
+
+                <h3>
+                    📏 Search Radius
+                </h3>
+
+
+                <div class="options">
+
+
+                    <label class="option">
+
+                        <input
+                            type="radio"
+                            name="radius"
+                            value="5"
+                        >
+
+                        <span>
+                            5 KM
+                        </span>
+
+                    </label>
+
+
+                    <label class="option">
+
+                        <input
+                            type="radio"
+                            name="radius"
+                            value="10"
+                            checked
+                        >
+
+                        <span>
+                            10 KM
+                        </span>
+
+                    </label>
+
+
+                    <label class="option">
+
+                        <input
+                            type="radio"
+                            name="radius"
+                            value="20"
+                        >
+
+                        <span>
+                            20 KM
+                        </span>
+
+                    </label>
+
+
+                    <label class="option">
+
+                        <input
+                            type="radio"
+                            name="radius"
+                            value="50"
+                        >
+
+                        <span>
+                            50 KM
+                        </span>
+
+                    </label>
+
+                </div>
+
+            </div>
+
+
+
+            <!-- FIND BUTTON -->
+
+            <button
+                id="findPlacesBtn"
+                type="button"
+                class="find-btn"
+            >
+                🌿 Find Nearby Nature Places
+            </button>
+
+
+        </div>
+
+    </div>
+
+</section>
+
+
+
+<!-- =====================================================
+     MAP SECTION
+===================================================== -->
+
+<section class="map-section">
+
+    <div class="container">
+
+        <div class="section-heading">
+
+            <div>
+
+                <span class="section-label">
+                    LIVE EXPLORATION
+                </span>
+
+                <h2>
+                    🗺️ Explore on Map
+                </h2>
+
+            </div>
+
+            <div class="map-status">
+                ● Ready to explore
+            </div>
+
+        </div>
+
+
+        <div id="map"></div>
+
+    </div>
+
+</section>
+
+
+
+<!-- =====================================================
+     RESULTS SECTION
+===================================================== -->
+
+<section class="results-section">
+
+    <div class="container">
+
+
+        <!-- RESULTS HEADER -->
+
+        <div class="results-header">
+
+            <div>
+
+                <span class="section-label">
+                    DISCOVERED PLACES
+                </span>
+
+                <h2>
+                    🌿 Nearby Nature Places
+                </h2>
+
+            </div>
+
+
+            <div
+                id="resultsCount"
+                class="results-count"
+            >
+                0 nature places found
+            </div>
+
+        </div>
+
+
+
+        <!-- CATEGORY FILTERS -->
+
+        <div class="category-filters">
+
+
+            <button
+                type="button"
+                class="category-filter active"
+                data-category="all"
+            >
+                🌿 All
+            </button>
+
+
+            <button
+                type="button"
+                class="category-filter"
+                data-category="Park"
+            >
+                🌳 Parks
+            </button>
+
+
+            <button
+                type="button"
+                class="category-filter"
+                data-category="Lake / Water Body"
+            >
+                🏞️ Lakes
+            </button>
+
+
+            <button
+                type="button"
+                class="category-filter"
+                data-category="Waterfall"
+            >
+                💧 Waterfalls
+            </button>
+
+
+            <button
+                type="button"
+                class="category-filter"
+                data-category="Viewpoint"
+            >
+                ⛰️ Viewpoints
+            </button>
+
+
+            <button
+                type="button"
+                class="category-filter"
+                data-category="Forest / Woodland"
+            >
+                🌲 Forests
+            </button>
+
+        </div>
+
+
+
+        <!-- PLACE CARDS -->
+
+        <div
+            id="placesContainer"
+            class="places-container"
+        >
+
+            <div class="empty-state">
+
+                <div class="empty-icon">
+                    🌎
+                </div>
+
+                <h3>
+                    Ready to Explore?
+                </h3>
+
+                <p>
+                    Search a location and click
+                    <strong>
+                        Find Nearby Nature Places
+                    </strong>
+                    to discover beautiful places.
+                </p>
+
+            </div>
+
+        </div>
+
+
+    </div>
+
+</section>
+
+
+
+<!-- =====================================================
+     FEATURE SECTION
+===================================================== -->
+
+<section class="features-section">
+
+    <div class="container">
+
+
+        <div class="section-heading centered">
+
+            <span class="section-label">
+                WHY NATURE DISCOVERY
+            </span>
+
+            <h2>
+                Explore Smarter 🌎
+            </h2>
+
+            <p>
+                Everything you need to discover
+                nature around you.
+            </p>
+
+        </div>
+
+
+
+        <div class="feature-grid">
+
+
+            <div class="feature-card">
+
+                <div class="feature-icon">
+                    📍
+                </div>
+
+                <h3>
+                    Smart Location
+                </h3>
+
+                <p>
+                    Search any city or use your
+                    current location instantly.
+                </p>
+
+            </div>
+
+
+
+            <div class="feature-card">
+
+                <div class="feature-icon">
+                    🗺️
+                </div>
+
+                <h3>
+                    Interactive Map
+                </h3>
+
+                <p>
+                    Explore discovered places
+                    directly on the live map.
+                </p>
+
+            </div>
+
+
+
+            <div class="feature-card">
+
+                <div class="feature-icon">
+                    🌿
+                </div>
+
+                <h3>
+                    Nature Categories
+                </h3>
+
+                <p>
+                    Easily filter parks, lakes,
+                    waterfalls, forests and more.
+                </p>
+
+            </div>
+
+
+
+            <div class="feature-card">
+
+                <div class="feature-icon">
+                    🧭
+                </div>
+
+                <h3>
+                    Easy Navigation
+                </h3>
+
+                <p>
+                    Open directions and start
+                    exploring your selected place.
+                </p>
+
+            </div>
+
+
+        </div>
+
+    </div>
+
+</section>
+
+
+
+<!-- =====================================================
+     FOOTER
+===================================================== -->
+
+<footer>
+
+    <div class="container footer-content">
+
+        <div>
+
+            <div class="footer-logo">
+                🌿 Nature Discovery
+            </div>
+
+            <p>
+                Discover nature. Explore more.
+                Create unforgettable journeys.
+            </p>
+
+        </div>
+
+
+        <div class="footer-right">
+
+            Made with ❤️ for nature lovers
+
+        </div>
+
+    </div>
+
+</footer>
+
+
+
+<!-- =====================================================
+     LEAFLET JS
+===================================================== -->
+
+<script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
+</script>
+
+
+<!-- =====================================================
+     MAIN JAVASCRIPT
+===================================================== -->
+
+<script
+    src="{{ url_for('static', filename='js/script.js') }}">
+</script>
+
+
+</body>
+
+</html>
