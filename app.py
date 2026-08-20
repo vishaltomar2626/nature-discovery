@@ -2,7 +2,6 @@ from flask import Flask, render_template, request, jsonify
 import requests
 import math
 import time
-import os
 
 app = Flask(__name__)
 
@@ -88,6 +87,7 @@ def geocode():
         results = response.json()
 
         if not results:
+
             return jsonify({
                 "success": False,
                 "message": "Location not found."
@@ -128,6 +128,7 @@ def suggest():
     ).strip()
 
     if len(query) < 2:
+
         return jsonify({
             "success": True,
             "suggestions": []
@@ -164,20 +165,25 @@ def suggest():
         for result in results:
 
             suggestions.append({
-                "name": result.get(
-                    "name",
-                    "Location"
-                ),
-                "display_name": result.get(
-                    "display_name",
-                    ""
-                ),
-                "latitude": float(
-                    result["lat"]
-                ),
-                "longitude": float(
-                    result["lon"]
-                )
+
+                "name":
+                    result.get(
+                        "name",
+                        "Location"
+                    ),
+
+                "display_name":
+                    result.get(
+                        "display_name",
+                        ""
+                    ),
+
+                "latitude":
+                    float(result["lat"]),
+
+                "longitude":
+                    float(result["lon"])
+
             })
 
         return jsonify({
@@ -271,39 +277,60 @@ def detect_category(tags):
         ""
     ).lower()
 
-    if natural == "waterfall" or waterway == "waterfall":
+
+    if natural in [
+        "waterfall"
+    ] or waterway == "waterfall":
+
         return "Waterfall"
+
 
     if natural in [
         "water",
         "lake"
-    ] or leisure == "water_park":
+    ] or leisure in [
+        "water_park"
+    ]:
+
         return "Lake / Water Body"
+
 
     if leisure in [
         "park",
         "garden",
         "nature_reserve"
     ]:
+
         return "Park"
 
-    if tourism == "viewpoint" or natural in [
+
+    if tourism in [
+        "viewpoint"
+    ] or natural in [
         "peak",
         "cliff"
     ]:
+
         return "Viewpoint"
+
 
     if natural in [
         "wood",
         "forest"
-    ] or landuse == "forest":
+    ] or landuse in [
+        "forest"
+    ]:
+
         return "Forest / Woodland"
 
+
     if natural:
+
         return natural.replace(
             "_",
             " "
         ).title()
+
 
     return "Nature Place"
 
@@ -326,23 +353,82 @@ def query_overpass(
     [out:json][timeout:45];
 
     (
-        nwr[leisure=park](around:{radius_meters},{latitude},{longitude});
-        nwr[leisure=garden](around:{radius_meters},{latitude},{longitude});
-        nwr[leisure=nature_reserve](around:{radius_meters},{latitude},{longitude});
-        nwr[natural=water](around:{radius_meters},{latitude},{longitude});
-        nwr[natural=wood](around:{radius_meters},{latitude},{longitude});
-        nwr[natural=forest](around:{radius_meters},{latitude},{longitude});
-        nwr[natural=waterfall](around:{radius_meters},{latitude},{longitude});
-        nwr[tourism=viewpoint](around:{radius_meters},{latitude},{longitude});
+        nwr[
+            leisure=park
+        ](
+            around:{radius_meters},
+            {latitude},
+            {longitude}
+        );
+
+        nwr[
+            leisure=garden
+        ](
+            around:{radius_meters},
+            {latitude},
+            {longitude}
+        );
+
+        nwr[
+            leisure=nature_reserve
+        ](
+            around:{radius_meters},
+            {latitude},
+            {longitude}
+        );
+
+        nwr[
+            natural=water
+        ](
+            around:{radius_meters},
+            {latitude},
+            {longitude}
+        );
+
+        nwr[
+            natural=wood
+        ](
+            around:{radius_meters},
+            {latitude},
+            {longitude}
+        );
+
+        nwr[
+            natural=forest
+        ](
+            around:{radius_meters},
+            {latitude},
+            {longitude}
+        );
+
+        nwr[
+            natural=waterfall
+        ](
+            around:{radius_meters},
+            {latitude},
+            {longitude}
+        );
+
+        nwr[
+            tourism=viewpoint
+        ](
+            around:{radius_meters},
+            {latitude},
+            {longitude}
+        );
     );
 
     out center tags;
     """
 
     overpass_servers = [
+
         "https://overpass-api.de/api/interpreter",
+
         "https://overpass.kumi.systems/api/interpreter",
+
         "https://overpass.private.coffee/api/interpreter"
+
     ]
 
     last_error = None
@@ -355,7 +441,8 @@ def query_overpass(
                 server,
                 data=query,
                 headers={
-                    "User-Agent": "NatureDiscovery/1.0"
+                    "User-Agent":
+                        "NatureDiscovery/1.0"
                 },
                 timeout=55
             )
@@ -422,6 +509,7 @@ def search():
             "message": "Invalid location or radius."
         }), 400
 
+
     if radius not in [
         5,
         10,
@@ -430,6 +518,7 @@ def search():
     ]:
 
         radius = 10
+
 
     try:
 
@@ -452,9 +541,11 @@ def search():
                 "Nearby places service is temporarily busy. Please try again."
         }), 503
 
+
     places = []
 
     seen_names = set()
+
 
     for element in elements:
 
@@ -467,20 +558,31 @@ def search():
             "name"
         )
 
+
         if not name:
+
             continue
+
 
         name_key = name.lower().strip()
 
+
         if name_key in seen_names:
+
             continue
 
-        seen_names.add(name_key)
+
+        seen_names.add(
+            name_key
+        )
+
 
         if (
-            element.get("lat") is not None
+            element.get("lat")
+            is not None
             and
-            element.get("lon") is not None
+            element.get("lon")
+            is not None
         ):
 
             place_lat = float(
@@ -505,6 +607,7 @@ def search():
 
             continue
 
+
         distance = calculate_distance(
             latitude,
             longitude,
@@ -512,39 +615,49 @@ def search():
             place_lon
         )
 
+
         category = detect_category(
             tags
         )
+
 
         places.append({
 
             "name": name,
 
-            "latitude": place_lat,
+            "latitude":
+                place_lat,
 
-            "longitude": place_lon,
+            "longitude":
+                place_lon,
 
-            "category": category,
+            "category":
+                category,
 
-            "distance": round(
-                distance,
-                2
-            )
+            "distance":
+                round(
+                    distance,
+                    2
+                )
 
         })
+
 
     places.sort(
         key=lambda place:
         place["distance"]
     )
 
+
     return jsonify({
 
         "success": True,
 
-        "count": len(places),
+        "count":
+            len(places),
 
-        "places": places
+        "places":
+            places
 
     })
 
@@ -556,12 +669,5 @@ def search():
 if __name__ == "__main__":
 
     app.run(
-        host="0.0.0.0",
-        port=int(
-            os.environ.get(
-                "PORT",
-                5000
-            )
-        ),
-        debug=False
+        debug=True
     )
