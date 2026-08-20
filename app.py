@@ -1,9 +1,12 @@
 from flask import Flask, render_template, request, jsonify
 import requests
 import math
-import time
 
 app = Flask(__name__)
+
+# =========================================================
+# CONFIG
+# =========================================================
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 
@@ -79,7 +82,7 @@ def geocode():
             NOMINATIM_URL,
             params=params,
             headers=HEADERS,
-            timeout=10
+            timeout=8
         )
 
         response.raise_for_status()
@@ -87,7 +90,6 @@ def geocode():
         results = response.json()
 
         if not results:
-
             return jsonify({
                 "success": False,
                 "message": "Location not found."
@@ -129,7 +131,6 @@ def suggest():
     ).strip()
 
     if len(query) < 2:
-
         return jsonify({
             "success": True,
             "suggestions": []
@@ -148,7 +149,7 @@ def suggest():
             NOMINATIM_URL,
             params=params,
             headers=HEADERS,
-            timeout=10
+            timeout=8
         )
 
         response.raise_for_status()
@@ -160,25 +161,20 @@ def suggest():
         for result in results:
 
             suggestions.append({
-
                 "name": result.get(
                     "name",
                     "Location"
                 ),
-
                 "display_name": result.get(
                     "display_name",
                     ""
                 ),
-
                 "latitude": float(
                     result["lat"]
                 ),
-
                 "longitude": float(
                     result["lon"]
                 )
-
             })
 
         return jsonify({
@@ -207,10 +203,10 @@ def calculate_distance(
     lon2
 ):
 
-    earth_radius = 6371
+    earth_radius = 6371.0
 
-    lat1 = math.radians(lat1)
-    lat2 = math.radians(lat2)
+    lat1_rad = math.radians(lat1)
+    lat2_rad = math.radians(lat2)
 
     delta_lat = math.radians(
         lat2 - lat1
@@ -223,9 +219,9 @@ def calculate_distance(
     a = (
         math.sin(delta_lat / 2) ** 2
         +
-        math.cos(lat1)
+        math.cos(lat1_rad)
         *
-        math.cos(lat2)
+        math.cos(lat2_rad)
         *
         math.sin(delta_lon / 2) ** 2
     )
@@ -262,47 +258,32 @@ def detect_category(result):
 
     text = f"{name} {display_name}"
 
-    # Waterfall
     if (
         osm_type == "waterfall"
         or "waterfall" in text
     ):
         return "Waterfall"
 
-    # Lake / water
     if (
-        osm_type in [
-            "lake",
-            "water"
-        ]
-        or osm_class == "natural"
-        and osm_type in [
-            "water",
-            "lake"
-        ]
+        osm_type in ["lake", "water"]
         or "lake" in text
+        or "reservoir" in text
     ):
         return "Lake / Water Body"
 
-    # Viewpoint
     if (
         osm_type == "viewpoint"
         or "viewpoint" in text
     ):
         return "Viewpoint"
 
-    # Forest
     if (
-        osm_type in [
-            "forest",
-            "wood"
-        ]
+        osm_type in ["forest", "wood"]
         or "forest" in text
         or "woodland" in text
     ):
         return "Forest / Woodland"
 
-    # Parks / gardens
     if (
         osm_class == "leisure"
         or osm_type in [
@@ -328,12 +309,8 @@ def create_viewbox(
     radius_km
 ):
 
-    # Approximate conversion:
-    # 1 degree latitude ≈ 111 km
-
     lat_delta = radius_km / 111.0
 
-    # Longitude degree size depends on latitude.
     cos_lat = math.cos(
         math.radians(latitude)
     )
@@ -346,135 +323,16 @@ def create_viewbox(
     )
 
     min_lon = longitude - lon_delta
-    min_lat = latitude - lat_delta
-
     max_lon = longitude + lon_delta
+    min_lat = latitude - lat_delta
     max_lat = latitude + lat_delta
 
-    # Nominatim format:
-    # left,top,right,bottom
     return (
         f"{min_lon},"
         f"{max_lat},"
         f"{max_lon},"
         f"{min_lat}"
     )
-
-
-# =========================================================
-# SEARCH ONE CATEGORY
-# =========================================================
-
-def search_nominatim_category(
-    latitude,
-    longitude,
-    radius_km,
-    category
-):
-
-    viewbox = create_viewbox(
-        latitude,
-        longitude,
-        radius_km
-    )
-
-    # Nominatim special phrases / search terms.
-    queries = {
-
-        "park": [
-            "[park]"
-        ],
-
-        "garden": [
-            "[garden]"
-        ],
-
-        "nature": [
-            "[nature_reserve]",
-            "nature reserve"
-        ],
-
-        "water": [
-            "[lake]",
-            "lake"
-        ],
-
-        "forest": [
-            "[forest]",
-            "forest"
-        ],
-
-        "waterfall": [
-            "[waterfall]",
-            "waterfall"
-        ],
-
-        "viewpoint": [
-            "[viewpoint]",
-            "viewpoint"
-        ]
-
-    }
-
-    search_terms = queries.get(
-        category,
-        [category]
-    )
-
-    results = []
-
-    for query in search_terms:
-
-        params = {
-
-            "q": query,
-
-            "format": "json",
-
-            "limit": 8,
-
-            "addressdetails": 1,
-
-            "viewbox": viewbox,
-
-            "bounded": 1,
-
-            "layer": "poi,natural"
-
-        }
-
-        try:
-
-            print(
-                f"Nominatim search: "
-                f"{query}"
-            )
-
-            response = requests.get(
-                NOMINATIM_URL,
-                params=params,
-                headers=HEADERS,
-                timeout=7
-            )
-
-            response.raise_for_status()
-
-            data = response.json()
-
-            results.extend(data)
-
-        except requests.RequestException as error:
-
-            print(
-                f"Nominatim category failed "
-                f"({query}):",
-                error
-            )
-
-        # Respect public Nominatim rate limit.
-        time.sleep(1.05)
-
-    return results
 
 
 # =========================================================
@@ -499,10 +357,7 @@ def search():
         )
 
         radius = int(
-            data.get(
-                "radius",
-                10
-            )
+            data.get("radius", 10)
         )
 
     except (
@@ -522,48 +377,111 @@ def search():
         20,
         50
     ]:
-
         radius = 10
 
     print(
-        f"Searching nature places near "
-        f"{latitude}, {longitude} "
-        f"within {radius} km"
+        f"Searching places near "
+        f"{latitude}, {longitude}, "
+        f"radius={radius}km"
     )
 
     # =====================================================
-    # Search categories
+    # VIEWBOX
     # =====================================================
 
-    categories = [
+    viewbox = create_viewbox(
+        latitude,
+        longitude,
+        radius
+    )
+
+    # =====================================================
+    # ONE REQUEST ONLY
+    # =====================================================
+    #
+    # We search multiple nature-related words in one
+    # Nominatim request. This avoids the Render worker
+    # timeout caused by many sequential requests.
+    #
+    # =====================================================
+
+    search_queries = [
         "park",
         "garden",
-        "nature",
-        "water",
-        "forest",
+        "nature reserve",
+        "lake",
         "waterfall",
-        "viewpoint"
+        "viewpoint",
+        "forest"
     ]
 
-    all_results = []
+    results = []
 
-    for category in categories:
+    try:
 
-        category_results = (
-            search_nominatim_category(
-                latitude,
-                longitude,
-                radius,
-                category
+        for search_query in search_queries:
+
+            params = {
+                "q": search_query,
+                "format": "json",
+                "limit": 10,
+                "addressdetails": 1,
+                "viewbox": viewbox,
+                "bounded": 1
+            }
+
+            print(
+                f"Searching category: "
+                f"{search_query}"
             )
+
+            response = requests.get(
+                NOMINATIM_URL,
+                params=params,
+                headers=HEADERS,
+                timeout=5
+            )
+
+            response.raise_for_status()
+
+            category_results = response.json()
+
+            results.extend(
+                category_results
+            )
+
+            # Stop if enough results found.
+            if len(results) >= 40:
+                break
+
+    except requests.RequestException as error:
+
+        print(
+            "Places search error:",
+            error
         )
 
-        all_results.extend(
-            category_results
+        return jsonify({
+            "success": False,
+            "message":
+                "Nearby places service is temporarily unavailable. Please try again."
+        }), 503
+
+    except Exception as error:
+
+        print(
+            "Unexpected search error:",
+            error
         )
+
+        return jsonify({
+            "success": False,
+            "message":
+                "Unable to find nearby places."
+        }), 500
 
     # =====================================================
-    # Convert results
+    # PROCESS RESULTS
     # =====================================================
 
     places = []
@@ -571,7 +489,7 @@ def search():
     seen_ids = set()
     seen_names = set()
 
-    for result in all_results:
+    for result in results:
 
         name = result.get(
             "name"
@@ -579,15 +497,21 @@ def search():
 
         if not name:
 
-            name = result.get(
+            display_name = result.get(
                 "display_name",
                 ""
-            ).split(",")[0]
+            )
+
+            name = display_name.split(
+                ","
+            )[0].strip()
 
         if not name:
             continue
 
-        # Remove duplicate OSM objects.
+        # =================================================
+        # UNIQUE OBJECT ID
+        # =================================================
 
         osm_type = result.get(
             "osm_type",
@@ -610,7 +534,9 @@ def search():
             unique_id
         )
 
-        # Remove duplicate names.
+        # =================================================
+        # UNIQUE NAME
+        # =================================================
 
         name_key = (
             name
@@ -625,7 +551,9 @@ def search():
             name_key
         )
 
-        # Coordinates.
+        # =================================================
+        # COORDINATES
+        # =================================================
 
         try:
 
@@ -645,7 +573,9 @@ def search():
 
             continue
 
-        # Calculate distance.
+        # =================================================
+        # DISTANCE
+        # =================================================
 
         distance = calculate_distance(
             latitude,
@@ -654,10 +584,14 @@ def search():
             place_lon
         )
 
-        # Make sure result is inside radius.
+        # Ignore results outside radius.
 
         if distance > radius:
             continue
+
+        # =================================================
+        # CATEGORY
+        # =================================================
 
         category = detect_category(
             result
@@ -681,7 +615,7 @@ def search():
         })
 
     # =====================================================
-    # Sort nearest first
+    # SORT BY DISTANCE
     # =====================================================
 
     places.sort(
@@ -689,13 +623,13 @@ def search():
         place["distance"]
     )
 
-    # Limit results.
+    # Maximum 50 places.
 
     places = places[:50]
 
     print(
-        f"Search completed: "
-        f"{len(places)} places found"
+        f"Search completed. "
+        f"{len(places)} places found."
     )
 
     return jsonify({
