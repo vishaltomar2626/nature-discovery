@@ -1,8 +1,15 @@
 from flask import Flask, render_template, request, jsonify
 import requests
 import math
+import time
 
 app = Flask(__name__)
+
+NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+
+HEADERS = {
+    "User-Agent": "NatureDiscovery/1.0"
+}
 
 
 # =========================================================
@@ -59,8 +66,6 @@ def geocode():
             "message": "Please enter a location."
         }), 400
 
-    url = "https://nominatim.openstreetmap.org/search"
-
     params = {
         "q": location_name,
         "format": "json",
@@ -68,16 +73,12 @@ def geocode():
         "addressdetails": 1
     }
 
-    headers = {
-        "User-Agent": "NatureDiscovery/1.0"
-    }
-
     try:
 
         response = requests.get(
-            url,
+            NOMINATIM_URL,
             params=params,
-            headers=headers,
+            headers=HEADERS,
             timeout=10
         )
 
@@ -86,6 +87,7 @@ def geocode():
         results = response.json()
 
         if not results:
+
             return jsonify({
                 "success": False,
                 "message": "Location not found."
@@ -109,7 +111,8 @@ def geocode():
 
         return jsonify({
             "success": False,
-            "message": "Location search service is temporarily unavailable."
+            "message":
+                "Location search service is temporarily unavailable."
         }), 500
 
 
@@ -126,12 +129,11 @@ def suggest():
     ).strip()
 
     if len(query) < 2:
+
         return jsonify({
             "success": True,
             "suggestions": []
         })
-
-    url = "https://nominatim.openstreetmap.org/search"
 
     params = {
         "q": query,
@@ -140,16 +142,12 @@ def suggest():
         "limit": 6
     }
 
-    headers = {
-        "User-Agent": "NatureDiscovery/1.0"
-    }
-
     try:
 
         response = requests.get(
-            url,
+            NOMINATIM_URL,
             params=params,
-            headers=headers,
+            headers=HEADERS,
             timeout=10
         )
 
@@ -162,6 +160,7 @@ def suggest():
         for result in results:
 
             suggestions.append({
+
                 "name": result.get(
                     "name",
                     "Location"
@@ -179,6 +178,7 @@ def suggest():
                 "longitude": float(
                     result["lon"]
                 )
+
             })
 
         return jsonify({
@@ -209,8 +209,8 @@ def calculate_distance(
 
     earth_radius = 6371
 
-    lat1_rad = math.radians(lat1)
-    lat2_rad = math.radians(lat2)
+    lat1 = math.radians(lat1)
+    lat2 = math.radians(lat2)
 
     delta_lat = math.radians(
         lat2 - lat1
@@ -223,9 +223,9 @@ def calculate_distance(
     a = (
         math.sin(delta_lat / 2) ** 2
         +
-        math.cos(lat1_rad)
+        math.cos(lat1)
         *
-        math.cos(lat2_rad)
+        math.cos(lat2)
         *
         math.sin(delta_lon / 2) ** 2
     )
@@ -242,190 +242,239 @@ def calculate_distance(
 # CATEGORY DETECTION
 # =========================================================
 
-def detect_category(tags):
+def detect_category(result):
 
-    if not tags:
-        return "Nature Place"
-
-    leisure = tags.get(
-        "leisure",
-        ""
+    osm_class = str(
+        result.get("class", "")
     ).lower()
 
-    natural = tags.get(
-        "natural",
-        ""
+    osm_type = str(
+        result.get("type", "")
     ).lower()
 
-    tourism = tags.get(
-        "tourism",
-        ""
+    name = str(
+        result.get("name", "")
     ).lower()
 
-    waterway = tags.get(
-        "waterway",
-        ""
+    display_name = str(
+        result.get("display_name", "")
     ).lower()
 
-    landuse = tags.get(
-        "landuse",
-        ""
-    ).lower()
+    text = f"{name} {display_name}"
 
-    if natural == "waterfall" or waterway == "waterfall":
+    # Waterfall
+    if (
+        osm_type == "waterfall"
+        or "waterfall" in text
+    ):
         return "Waterfall"
 
-    if natural in [
-        "water",
-        "lake"
-    ] or leisure == "water_park":
+    # Lake / water
+    if (
+        osm_type in [
+            "lake",
+            "water"
+        ]
+        or osm_class == "natural"
+        and osm_type in [
+            "water",
+            "lake"
+        ]
+        or "lake" in text
+    ):
         return "Lake / Water Body"
 
-    if leisure in [
-        "park",
-        "garden",
-        "nature_reserve"
-    ]:
-        return "Park"
-
-    if tourism == "viewpoint" or natural in [
-        "peak",
-        "cliff"
-    ]:
+    # Viewpoint
+    if (
+        osm_type == "viewpoint"
+        or "viewpoint" in text
+    ):
         return "Viewpoint"
 
-    if natural in [
-        "wood",
-        "forest"
-    ] or landuse == "forest":
+    # Forest
+    if (
+        osm_type in [
+            "forest",
+            "wood"
+        ]
+        or "forest" in text
+        or "woodland" in text
+    ):
         return "Forest / Woodland"
 
-    if natural:
-        return natural.replace(
-            "_",
-            " "
-        ).title()
+    # Parks / gardens
+    if (
+        osm_class == "leisure"
+        or osm_type in [
+            "park",
+            "garden",
+            "nature_reserve"
+        ]
+        or "park" in text
+        or "garden" in text
+    ):
+        return "Park"
 
     return "Nature Place"
 
 
 # =========================================================
-# OVERPASS SEARCH
+# CREATE VIEWBOX
 # =========================================================
 
-def query_overpass(
+def create_viewbox(
     latitude,
     longitude,
-    radius
+    radius_km
 ):
 
-    radius_meters = int(
-        radius * 1000
+    # Approximate conversion:
+    # 1 degree latitude ≈ 111 km
+
+    lat_delta = radius_km / 111.0
+
+    # Longitude degree size depends on latitude.
+    cos_lat = math.cos(
+        math.radians(latitude)
     )
 
-    query = f"""
-    [out:json][timeout:10];
+    if abs(cos_lat) < 0.01:
+        cos_lat = 0.01
 
-    (
-        nwr["leisure"="park"]
-        (around:{radius_meters},{latitude},{longitude});
+    lon_delta = radius_km / (
+        111.0 * abs(cos_lat)
+    )
 
-        nwr["leisure"="garden"]
-        (around:{radius_meters},{latitude},{longitude});
+    min_lon = longitude - lon_delta
+    min_lat = latitude - lat_delta
 
-        nwr["leisure"="nature_reserve"]
-        (around:{radius_meters},{latitude},{longitude});
+    max_lon = longitude + lon_delta
+    max_lat = latitude + lat_delta
 
-        nwr["natural"="water"]
-        (around:{radius_meters},{latitude},{longitude});
+    # Nominatim format:
+    # left,top,right,bottom
+    return (
+        f"{min_lon},"
+        f"{max_lat},"
+        f"{max_lon},"
+        f"{min_lat}"
+    )
 
-        nwr["natural"="wood"]
-        (around:{radius_meters},{latitude},{longitude});
 
-        nwr["natural"="forest"]
-        (around:{radius_meters},{latitude},{longitude});
+# =========================================================
+# SEARCH ONE CATEGORY
+# =========================================================
 
-        nwr["natural"="waterfall"]
-        (around:{radius_meters},{latitude},{longitude});
+def search_nominatim_category(
+    latitude,
+    longitude,
+    radius_km,
+    category
+):
 
-        nwr["tourism"="viewpoint"]
-        (around:{radius_meters},{latitude},{longitude});
-    );
+    viewbox = create_viewbox(
+        latitude,
+        longitude,
+        radius_km
+    )
 
-    out center tags;
-    """
+    # Nominatim special phrases / search terms.
+    queries = {
 
-    # Multiple Overpass servers.
-    # Each server gets only a short timeout so Render
-    # does not get stuck waiting for a dead server.
+        "park": [
+            "[park]"
+        ],
 
-    overpass_servers = [
-        "https://overpass-api.de/api/interpreter",
-        "https://overpass.kumi.systems/api/interpreter",
-        "https://overpass.private.coffee/api/interpreter",
-        "https://overpass.openstreetmap.fr/api/interpreter"
-    ]
+        "garden": [
+            "[garden]"
+        ],
 
-    last_error = None
+        "nature": [
+            "[nature_reserve]",
+            "nature reserve"
+        ],
 
-    for server in overpass_servers:
+        "water": [
+            "[lake]",
+            "lake"
+        ],
+
+        "forest": [
+            "[forest]",
+            "forest"
+        ],
+
+        "waterfall": [
+            "[waterfall]",
+            "waterfall"
+        ],
+
+        "viewpoint": [
+            "[viewpoint]",
+            "viewpoint"
+        ]
+
+    }
+
+    search_terms = queries.get(
+        category,
+        [category]
+    )
+
+    results = []
+
+    for query in search_terms:
+
+        params = {
+
+            "q": query,
+
+            "format": "json",
+
+            "limit": 8,
+
+            "addressdetails": 1,
+
+            "viewbox": viewbox,
+
+            "bounded": 1,
+
+            "layer": "poi,natural"
+
+        }
 
         try:
 
             print(
-                f"Trying Overpass server: {server}"
+                f"Nominatim search: "
+                f"{query}"
             )
 
-            response = requests.post(
-                server,
-                data=query,
-                headers={
-                    "User-Agent": "NatureDiscovery/1.0"
-                },
-                timeout=8
+            response = requests.get(
+                NOMINATIM_URL,
+                params=params,
+                headers=HEADERS,
+                timeout=7
             )
 
             response.raise_for_status()
 
             data = response.json()
 
-            elements = data.get(
-                "elements",
-                []
-            )
-
-            print(
-                f"Overpass success: {server} "
-                f"- {len(elements)} elements found"
-            )
-
-            return elements
+            results.extend(data)
 
         except requests.RequestException as error:
 
             print(
-                f"Overpass server failed: {server}"
+                f"Nominatim category failed "
+                f"({query}):",
+                error
             )
 
-            print(error)
+        # Respect public Nominatim rate limit.
+        time.sleep(1.05)
 
-            last_error = error
-
-        except Exception as error:
-
-            print(
-                f"Unexpected Overpass error: {server}"
-            )
-
-            print(error)
-
-            last_error = error
-
-    print(
-        "All Overpass servers failed."
-    )
-
-    raise last_error
+    return results
 
 
 # =========================================================
@@ -463,10 +512,9 @@ def search():
 
         return jsonify({
             "success": False,
-            "message": "Invalid location or radius."
+            "message":
+                "Invalid location or radius."
         }), 400
-
-    # Only allow supported radius values.
 
     if radius not in [
         5,
@@ -478,56 +526,97 @@ def search():
         radius = 10
 
     print(
-        f"Searching nearby places: "
-        f"lat={latitude}, "
-        f"lon={longitude}, "
-        f"radius={radius}km"
+        f"Searching nature places near "
+        f"{latitude}, {longitude} "
+        f"within {radius} km"
     )
 
-    try:
+    # =====================================================
+    # Search categories
+    # =====================================================
 
-        elements = query_overpass(
-            latitude,
-            longitude,
-            radius
+    categories = [
+        "park",
+        "garden",
+        "nature",
+        "water",
+        "forest",
+        "waterfall",
+        "viewpoint"
+    ]
+
+    all_results = []
+
+    for category in categories:
+
+        category_results = (
+            search_nominatim_category(
+                latitude,
+                longitude,
+                radius,
+                category
+            )
         )
 
-    except Exception as error:
-
-        print(
-            "All Overpass servers failed:",
-            error
+        all_results.extend(
+            category_results
         )
 
-        return jsonify({
-            "success": False,
-            "message":
-                "Nearby places service is temporarily busy. Please try again."
-        }), 503
+    # =====================================================
+    # Convert results
+    # =====================================================
 
     places = []
 
+    seen_ids = set()
     seen_names = set()
 
-    for element in elements:
+    for result in all_results:
 
-        tags = element.get(
-            "tags",
-            {}
-        )
-
-        name = tags.get(
+        name = result.get(
             "name"
         )
 
-        # Ignore unnamed places.
+        if not name:
+
+            name = result.get(
+                "display_name",
+                ""
+            ).split(",")[0]
 
         if not name:
             continue
 
-        name_key = name.lower().strip()
+        # Remove duplicate OSM objects.
 
-        # Remove duplicates.
+        osm_type = result.get(
+            "osm_type",
+            ""
+        )
+
+        osm_id = result.get(
+            "osm_id",
+            ""
+        )
+
+        unique_id = (
+            f"{osm_type}-{osm_id}"
+        )
+
+        if unique_id in seen_ids:
+            continue
+
+        seen_ids.add(
+            unique_id
+        )
+
+        # Remove duplicate names.
+
+        name_key = (
+            name
+            .lower()
+            .strip()
+        )
 
         if name_key in seen_names:
             continue
@@ -536,33 +625,23 @@ def search():
             name_key
         )
 
-        # Get coordinates.
+        # Coordinates.
 
-        if (
-            element.get("lat") is not None
-            and
-            element.get("lon") is not None
+        try:
+
+            place_lat = float(
+                result["lat"]
+            )
+
+            place_lon = float(
+                result["lon"]
+            )
+
+        except (
+            KeyError,
+            TypeError,
+            ValueError
         ):
-
-            place_lat = float(
-                element["lat"]
-            )
-
-            place_lon = float(
-                element["lon"]
-            )
-
-        elif element.get("center"):
-
-            place_lat = float(
-                element["center"]["lat"]
-            )
-
-            place_lon = float(
-                element["center"]["lon"]
-            )
-
-        else:
 
             continue
 
@@ -575,10 +654,13 @@ def search():
             place_lon
         )
 
-        # Detect category.
+        # Make sure result is inside radius.
+
+        if distance > radius:
+            continue
 
         category = detect_category(
-            tags
+            result
         )
 
         places.append({
@@ -598,12 +680,18 @@ def search():
 
         })
 
-    # Nearest places first.
+    # =====================================================
+    # Sort nearest first
+    # =====================================================
 
     places.sort(
         key=lambda place:
         place["distance"]
     )
+
+    # Limit results.
+
+    places = places[:50]
 
     print(
         f"Search completed: "
